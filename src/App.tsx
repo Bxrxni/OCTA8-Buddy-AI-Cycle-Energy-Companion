@@ -1,0 +1,59 @@
+
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AppProvider, useApp } from './context/AppContext';
+import { AppLayout } from './layouts/AppLayout';
+import { Dashboard } from './pages/Dashboard';
+import { ProfileWizard } from './components/ProfileWizard';
+import { CycleTracker } from './features/CycleTracker';
+import { MoodMonitor } from './features/MoodMonitor';
+import { NutritionGuide } from './features/NutritionGuide';
+import { FirstPeriod } from './features/FirstPeriod';
+import { EducationHub } from './features/EducationHub';
+import { CrisisSupport } from './features/CrisisSupport';
+import { HealthCoach } from './features/HealthCoach';
+import { Profile } from './pages/Profile';
+
+// Placeholder components
+const Placeholder = ({ title }: { title: string }) => (
+    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-100">
+        <h2 className="text-2xl font-bold text-slate-800 mb-4">{title}</h2>
+        <p className="text-slate-600">Coming soon...</p>
+    </div>
+);
+
+const AppContent = () => {
+    const { state } = useApp();
+
+    if (!state.user) {
+        return <ProfileWizard />;
+    }
+
+    return (
+        <BrowserRouter>
+            <Routes>
+                <Route element={<AppLayout />}>
+                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/cycle" element={<CycleTracker />} />
+                    <Route path="/mood" element={<MoodMonitor />} />
+                    <Route path="/nutrition" element={<NutritionGuide />} />
+                    <Route path="/coach" element={<HealthCoach />} />
+                    <Route path="/first-period" element={<FirstPeriod />} />
+                    <Route path="/education" element={<EducationHub />} />
+                    <Route path="/support" element={<CrisisSupport />} />
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
+            </Routes>
+        </BrowserRouter>
+    );
+};
+
+function App() {
+    return (
+        <AppProvider>
+            <AppContent />
+        </AppProvider>
+    );
+}
+
+export default App;
