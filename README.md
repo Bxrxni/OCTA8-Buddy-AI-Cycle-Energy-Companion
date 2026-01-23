@@ -25,9 +25,28 @@ Built with a **Hybrid Architecture**, it combines a modern React frontend with a
 *   **AI Engine**: Ollama (Running local `mistral` model).
 *   **Tools**: ReportLab (PDF), Python-Docx.
 
+
+## 📁 Project Structure
+
+```
+OCTA8-Buddy/
+├── frontend/          # React + TypeScript app
+│   ├── src/
+│   ├── public/
+│   └── package.json
+├── backend/           # Python Flask API
+│   ├── app.py
+│   ├── db.py
+│   ├── ai_utils.py
+│   └── requirements.txt
+├── tests/
+├── README.md
+└── start_backend.bat
+```
+
 ## 🏁 Quick Start
 
-For a detailed step-by-step setup, see [QUICK_START_GUIDE.md](QUICK_START_GUIDE.md).
+For a detailed step-by-step setup, see the guides in the repository.
 
 ### 1. Prerequisites
 -   Node.js & npm
@@ -38,13 +57,14 @@ For a detailed step-by-step setup, see [QUICK_START_GUIDE.md](QUICK_START_GUIDE.
 ### 2. Setup
 ```bash
 # Backend Setup
-cd octa8_python
+cd backend
 pip install -r requirements.txt
 # Update db.py with your MySQL password!
 ```
 
 ```bash
 # Frontend Setup
+cd frontend
 npm install
 ```
 
@@ -55,6 +75,7 @@ We provide a one-click script for Windows:
 ```
 Then start the frontend:
 ```bash
+cd frontend
 npm run dev
 ```
 

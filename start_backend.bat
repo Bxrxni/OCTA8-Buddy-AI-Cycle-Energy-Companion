@@ -28,6 +28,6 @@ echo.
 echo [INFO] Starting Backend Server on Port 5000...
 echo        - Health Check: http://localhost:5000/health
 echo.
-cd octa8_python
+cd backend
 py app.py
 pause
