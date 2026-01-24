@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import type { UserProfile } from '../types';
 import { ArrowRight, Heart, Moon, Sparkles, Check, Calendar } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
+import { supabase } from '../lib/supabase';
 
 const GOALS_OPTIONS = [
     { id: 'track_cycle', label: 'Track my cycle', icon: Calendar },
@@ -19,13 +20,93 @@ export const ProfileWizard: React.FC = () => {
         dietaryRestrictions: [],
         themePreference: 'system'
     });
+    const [loading, setLoading] = useState(false);
 
-    const handleNext = () => setStep(prev => prev + 1);
+    const handleNext = async () => {
+        // Check if user exists when they enter their name (step 1)
+        if (step === 1 && formData.name) {
+            setLoading(true);
+            try {
+                // Check if user exists in Supabase
+                const { data: existingUsers, error } = await supabase
+                    .from('users')
+                    .select('id, username')
+                    .eq('username', formData.name)
+                    .limit(1);
+
+                if (existingUsers && existingUsers.length > 0) {
+                    // User exists! Load their user ID
+                    const userId = existingUsers[0].id;
+                    localStorage.setItem('userId', userId.toString());
+                    localStorage.setItem('username', formData.name);
+
+                    console.log(`Welcome back, ${formData.name}!`);
+
+                    // TODO: Load their existing profile data
+                    // For now, let them proceed to complete the wizard
+                }
+            } catch (err) {
+                console.error('Error checking user:', err);
+            }
+            setLoading(false);
+        }
+
+        setStep(prev => prev + 1);
+    };
+
     const handleBack = () => setStep(prev => prev - 1);
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
         if (formData.name && formData.age && formData.cycleLength && formData.periodLength) {
+            setLoading(true);
+
+            // Save to localStorage (AppContext)
             updateUser(formData as UserProfile);
+
+            // Save to Supabase
+            try {
+                // Check if user already exists
+                const { data: existingUsers } = await supabase
+                    .from('users')
+                    .select('id')
+                    .eq('username', formData.name)
+                    .limit(1);
+
+                let userId;
+
+                if (existingUsers && existingUsers.length > 0) {
+                    // User exists, use their ID
+                    userId = existingUsers[0].id;
+                    console.log(`Updated profile for ${formData.name}`);
+                } else {
+                    // New user, create them
+                    const { data: newUser, error } = await supabase
+                        .from('users')
+                        .insert([{
+                            username: formData.name,
+                            password_hash: '', // Not using passwords
+                        }])
+                        .select();
+
+                    if (error) {
+                        console.error('Error creating user:', error);
+                    } else if (newUser && newUser[0]) {
+                        userId = newUser[0].id;
+                        console.log(`Created new user: ${formData.name}`);
+                    }
+                }
+
+                // Save user ID for future use
+                if (userId) {
+                    localStorage.setItem('userId', userId.toString());
+                    localStorage.setItem('username', formData.name);
+                }
+
+            } catch (err) {
+                console.error('Failed to save to Supabase:', err);
+            }
+
+            setLoading(false);
         }
     };
 
@@ -70,7 +151,7 @@ export const ProfileWizard: React.FC = () => {
                                     <input
                                         type="text"
                                         className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 dark:bg-slate-700 dark:text-white outline-none transition-all"
-                                        placeholder="Your name"
+                                        placeholder="Your name (e.g., Riya)"
                                         value={formData.name || ''}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
                                     />
@@ -166,28 +247,30 @@ export const ProfileWizard: React.FC = () => {
                     {step > 1 ? (
                         <button
                             onClick={handleBack}
-                            className="px-6 py-2 text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white transition-colors"
+                            disabled={loading}
+                            className="px-6 py-2 text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50"
                         >
                             Back
                         </button>
                     ) : (
-                        <div></div> // Spacer
+                        <div></div>
                     )}
 
                     {step < 3 ? (
                         <button
                             onClick={handleNext}
-                            disabled={step === 1 ? (!formData.name || !formData.age) : (!formData.cycleLength || !formData.periodLength)}
+                            disabled={step === 1 ? (!formData.name || !formData.age) : (!formData.cycleLength || !formData.periodLength) || loading}
                             className="flex items-center gap-2 bg-primary-600 text-white px-8 py-3 rounded-full font-medium hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-primary-500/20"
                         >
-                            Next <ArrowRight className="w-4 h-4" />
+                            {loading ? 'Checking...' : 'Next'} <ArrowRight className="w-4 h-4" />
                         </button>
                     ) : (
                         <button
                             onClick={handleSubmit}
-                            className="flex items-center gap-2 bg-gradient-to-r from-primary-600 to-secondary-600 text-white px-8 py-3 rounded-full font-medium hover:opacity-90 transition-all shadow-lg hover:shadow-primary-500/30"
+                            disabled={loading}
+                            className="flex items-center gap-2 bg-gradient-to-r from-primary-600 to-secondary-600 text-white px-8 py-3 rounded-full font-medium hover:opacity-90 transition-all shadow-lg hover:shadow-primary-500/30 disabled:opacity-50"
                         >
-                            Get Started <Check className="w-4 h-4" />
+                            {loading ? 'Saving...' : 'Get Started'} <Check className="w-4 h-4" />
                         </button>
                     )}
                 </div>

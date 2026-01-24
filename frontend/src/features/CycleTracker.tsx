@@ -6,7 +6,9 @@ import { Droplets, Thermometer, CloudRain } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { calculateCycleDay } from '../utils/cycleCalculations';
 import { isCycleIrregular } from '../utils/irregularityDetection';
+import { analyzeRisk } from '../utils/riskAnalyzer';
 import { IrregularCycleCare } from '../components/IrregularCycleCare';
+import { HealthAlertCard } from '../components/HealthAlertCard';
 
 export const CycleTracker: React.FC = () => {
     const { state, updateDailyLog } = useApp();
@@ -19,6 +21,9 @@ export const CycleTracker: React.FC = () => {
     // Check for irregular cycle
     const userCycleLength = state.user?.cycleLength || 28;
     const { isIrregular, reason } = isCycleIrregular(userCycleLength);
+
+    // Analyze health risks based on user logs
+    const healthAlerts = analyzeRisk(state.logs, state.user);
 
     const handleLogSymptom = (date: Date, symptom: string) => {
         const dateStr = format(date, 'yyyy-MM-dd');
@@ -151,6 +156,9 @@ export const CycleTracker: React.FC = () => {
                 {isIrregular && reason && (
                     <IrregularCycleCare reason={reason} />
                 )}
+
+                {/* Health Alert Card */}
+                <HealthAlertCard alerts={healthAlerts} />
             </div>
         </div>
     );

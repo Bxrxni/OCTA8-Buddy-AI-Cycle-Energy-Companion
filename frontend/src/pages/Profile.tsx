@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
-import { User, Calendar, Target, Trash2, Download, LogOut, FileText, File } from 'lucide-react';
+import { User, Calendar, Target, Trash2, LogOut, FileText, File } from 'lucide-react';
 
 export const Profile: React.FC = () => {
     const { state, resetData, logout } = useApp();

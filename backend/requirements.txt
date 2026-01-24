@@ -1,8 +1,8 @@
 flask
-mysql-connector-python
+supabase
+python-dotenv
 reportlab
 python-docx
 requests
 flask-cors
-
-
+google-generativeai

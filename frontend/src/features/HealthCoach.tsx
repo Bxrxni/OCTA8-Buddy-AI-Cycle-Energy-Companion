@@ -2,6 +2,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Send, Bot } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
+import type { ChatMessage } from '../services/api';
+import { getFallbackMessage } from '../utils/chatFallbacks';
+import { format } from 'date-fns';
 
 interface Message {
     id: number;
@@ -11,14 +14,81 @@ interface Message {
 
 
 export const HealthCoach: React.FC = () => {
-    const [messages, setMessages] = useState<Message[]>([
-        { id: 1, text: "Hi! I'm Buddy, your personal health companion. How are you feeling today?", sender: 'bot' }
-    ]);
+    const { state } = useApp();
+    const userName = state.user?.name || '';
+    const userId = state.user?.id || 1;
+
+    const [messages, setMessages] = useState<Message[]>([]);
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [isLoadingHistory, setIsLoadingHistory] = useState(true);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
-    const { state } = useApp();
+    // Load messages from localStorage and backend on mount
+    useEffect(() => {
+        const loadChatHistory = async () => {
+            try {
+                // 1. Try loading from localStorage first (instant)
+                const storageKey = `chat_history_${userId}`;
+                const stored = localStorage.getItem(storageKey);
+
+                if (stored) {
+                    try {
+                        const parsed = JSON.parse(stored);
+                        setMessages(parsed);
+                    } catch (e) {
+                        console.error('Failed to parse stored messages:', e);
+                    }
+                }
+
+                // 2. Load from backend (authoritative source)
+                const response = await api.getChatHistory(userId);
+
+                if (response.messages && response.messages.length > 0) {
+                    // Convert backend format to UI format
+                    const backendMessages: Message[] = response.messages.map((msg: ChatMessage) => ({
+                        id: msg.id,
+                        text: msg.message,
+                        sender: msg.sender as 'user' | 'bot'
+                    }));
+
+                    setMessages(backendMessages);
+                    // Update localStorage with backend data
+                    localStorage.setItem(storageKey, JSON.stringify(backendMessages));
+                } else if (!stored) {
+                    // First time user - show welcome message
+                    const welcomeMsg: Message = {
+                        id: Date.now(),
+                        text: `Hi${userName ? ' ' + userName : ''}! I'm Buddy, your personal health companion. How are you feeling today?`,
+                        sender: 'bot'
+                    };
+                    setMessages([welcomeMsg]);
+                    localStorage.setItem(storageKey, JSON.stringify([welcomeMsg]));
+                }
+            } catch (error) {
+                console.error('Failed to load chat history:', error);
+                // Fallback to welcome message
+                const welcomeMsg: Message = {
+                    id: Date.now(),
+                    text: `Hi${userName ? ' ' + userName : ''}! I'm Buddy, your personal health companion. How are you feeling today?`,
+                    sender: 'bot'
+                };
+                setMessages([welcomeMsg]);
+            } finally {
+                setIsLoadingHistory(false);
+            }
+        };
+
+        loadChatHistory();
+    }, [userId, userName]);
+
+    // Save to localStorage whenever messages change
+    useEffect(() => {
+        if (!isLoadingHistory && messages.length > 0) {
+            const storageKey = `chat_history_${userId}`;
+            localStorage.setItem(storageKey, JSON.stringify(messages));
+        }
+    }, [messages, userId, isLoadingHistory]);
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -34,35 +104,42 @@ export const HealthCoach: React.FC = () => {
         setInput('');
         setIsLoading(true);
 
-        const today = new Date().toISOString().split('T')[0];
+        // Get current context
+        const today = format(new Date(), 'yyyy-MM-dd');
         const currentLog = state.logs[today] || {};
 
-        // Extract basic context for the API
-        // Detailed log history is fetched by the backend from the DB
+        // Enhanced context
         const mood = currentLog.mood?.level ? `${currentLog.mood.level}/5` : 'Unknown';
+        const energy = currentLog.energy?.level ? `${currentLog.energy.level}/5` : 'Unknown';
         const stress = currentLog.symptoms?.some(s => s.toLowerCase().includes('stress')) ? 'High' : 'Normal';
-        // Phase is derived from cycle day but let's pass a simple string if available or calculate it
-        // The backend `add_daily_log` stores phase, so `recent_logs` has it.
-        // We can pass 'Unknown' and let backend figure it out from DB logs, 
-        // but passing current UI state is helpful if not yet saved.
-        // For now, let's keep it simple.
-        const phase = 'Unknown'; // Backend can fetch from latest log
+
+        // Calculate phase from cycle info (simplified)
+        const phase = currentLog.symptoms?.includes('period') ? 'Menstrual' : 'Unknown';
 
         try {
-            // Call Backend API
-            const response = await api.chat(state.user?.id || 1, userMsg.text, {
+            // Call backend API with enhanced context
+            const response = await api.chat(userId, userMsg.text, {
                 mood,
                 stress,
-                phase
+                phase,
+                user_name: userName
             });
 
             const botMsg: Message = { id: Date.now() + 1, text: response.response, sender: 'bot' };
             setMessages(prev => [...prev, botMsg]);
         } catch (error) {
             console.error('AI Error:', error);
+            // Use empathetic fallback instead of technical error
+            const fallbackText = getFallbackMessage({
+                mood,
+                stress,
+                phase,
+                userName
+            });
+
             const errorMsg: Message = {
                 id: Date.now() + 1,
-                text: "I'm having trouble connecting to my brain right now. Please try again later.",
+                text: fallbackText,
                 sender: 'bot'
             };
             setMessages(prev => [...prev, errorMsg]);

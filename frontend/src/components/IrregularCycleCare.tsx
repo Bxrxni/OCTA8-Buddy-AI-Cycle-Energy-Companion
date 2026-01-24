@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, Coffee, Moon, AlertCircle, Info } from 'lucide-react';
+import { Heart, Coffee, AlertCircle, Info } from 'lucide-react';
 
 interface IrregularCycleCareProps {
     reason: string;

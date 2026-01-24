@@ -1,0 +1,26 @@
+[
+  {
+    "user_id": 1,
+    "content": "hi",
+    "anonymous_name": "Anonymous Dewdrop",
+    "reactions": {
+      "hearts": 5,
+      "hugs": 2,
+      "strength": 2
+    },
+    "created_at": "2026-01-24T07:07:37.645916",
+    "id": 2
+  },
+  {
+    "user_id": 999,
+    "content": "Testing fallback via script",
+    "anonymous_name": "Debug Bot",
+    "reactions": {
+      "hearts": 0,
+      "hugs": 0,
+      "strength": 0
+    },
+    "created_at": "2026-01-24T07:05:53.844278",
+    "id": 1
+  }
+]

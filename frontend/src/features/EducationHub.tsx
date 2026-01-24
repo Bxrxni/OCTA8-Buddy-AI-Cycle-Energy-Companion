@@ -1,208 +1,369 @@
-import React, { useState, useEffect } from 'react';
-import { Sparkles, Lightbulb } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+    Wind,
+    MessageCircle,
+    CheckCircle2,
+    Circle,
+    Droplet,
+    Music,
+    Pen,
+    Dumbbell,
+    Sparkles,
+    Flame
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useNavigate } from 'react-router-dom';
+import { getEmotionalSupport } from '../utils/emotionLogic';
+import type { BreathingStep } from '../utils/emotionLogic';
 
-interface AIPick {
-    title: string;
-    reason: string;
-    actionTip: string;
+interface SelfCareTask {
+    id: string;
+    label: string;
+    icon: React.ElementType;
+    emoji: string;
 }
+
+interface ProgressData {
+    user_id: number;
+    completed_tasks: string[];
+    last_completed_date: string | null;
+    streak_count: number;
+    total_tasks: number;
+}
+
+const SELF_CARE_TASKS: SelfCareTask[] = [
+    { id: 'write', label: 'Write down your thoughts', icon: Pen, emoji: '📝' },
+    { id: 'water', label: 'Drink a glass of water', icon: Droplet, emoji: '💧' },
+    { id: 'stretch', label: 'Stretch for 5 minutes', icon: Sparkles, emoji: '🧘‍♀️' },
+    { id: 'music', label: 'Play your favorite song', icon: Music, emoji: '🎵' },
+    { id: 'exercise', label: 'Do light exercise or walk', icon: Dumbbell, emoji: '💪' },
+    { id: 'breathe', label: 'Take 3 deep breaths', icon: Wind, emoji: '🌬️' },
+];
+
+const USER_ID = 1; // In production, get from auth context
+const API_BASE_URL = 'http://localhost:5000';
 
 export const EducationHub: React.FC = () => {
     const { state } = useApp();
-    const [aiPicks, setAiPicks] = useState<AIPick[]>([]);
-    const [isLoadingPicks, setIsLoadingPicks] = useState(false);
+    const navigate = useNavigate();
+    const [completedTasks, setCompletedTasks] = useState<Set<string>>(new Set());
+    const [streakData, setStreakData] = useState<ProgressData | null>(null);
+    const [activeBreathingStep, setActiveBreathingStep] = useState<number>(0);
+    const [isBreathing, setIsBreathing] = useState(false);
+    const [breathingExercise, setBreathingExercise] = useState<BreathingStep[]>([]);
+    const [isSyncing, setIsSyncing] = useState(false);
 
-    const fetchAIPicks = async () => {
-        setIsLoadingPicks(true);
-
-        const today = new Date().toISOString().split('T')[0];
-        const currentLog = state.logs[today] || {};
-
-        // Extract variables
-        const age = state.user?.age || 25;
-        const firstPeriod = state.user?.firstPeriodDate || 'Not set';
-        const phase = 'Follicular'; // Simplified - would calculate based on cycle
-
-        const mood = currentLog.mood?.level ? `${currentLog.mood.level}/5` : 'Not logged';
-        const hasCramps = currentLog.symptoms?.some(s => s.toLowerCase().includes('cramp'));
-        const pain = hasCramps ? 'Present' : 'None';
-        const energy = currentLog.energy?.level ? `${currentLog.energy.level}/5` : 'Not logged';
-        const hasStress = currentLog.symptoms?.some(s => s.toLowerCase().includes('stress'));
-        const stress = hasStress ? 'High' : 'Normal';
-        const craving = 'None reported';
-
-        const history = Object.values(state.logs)
-            .slice(-7)
-            .map(l => `- ${l.date}: Mood ${l.mood?.level || '?'}, Energy ${l.energy?.level || '?'}`)
-            .join('\n');
-
-        const variationId = Math.floor(Math.random() * (9999 - 1000 + 1)) + 1000;
-
-        const promptText = `
-You are an adaptive AI health companion.
-
-IMPORTANT RULES:
-- Never repeat previous recommendations.
-- Always generate fresh content.
-- Avoid using the same titles or wording.
-- Be creative and context-aware.
-
-Session ID: ${variationId}
-
-User Profile:
-Age: ${age}
-First Period: ${firstPeriod}
-Cycle Phase: ${phase}
-
-Today's Status:
-Mood: ${mood}
-Pain: ${pain}/10
-Energy: ${energy}/10
-Stress: ${stress}/10
-Craving: ${craving}
-
-Recent History:
-${history}
-
-Your Task:
-
-Generate THREE NEW personalized recommendations.
-
-Each must be:
-- Different from previous sessions
-- Based on today's data
-- Practical for Indian lifestyle
-- Emotionally supportive
-
-Output format:
-
-1) Title:
-Why:
-Action:
-
-2) Title:
-Why:
-Action:
-
-3) Title:
-Why:
-Action:
-
-Do NOT repeat old content.
-Do NOT use generic phrases.
-Be specific.
-`;
-
+    // Load progress from backend
+    const loadProgress = useCallback(async () => {
         try {
-            const response = await fetch('http://localhost:11434/api/generate', {
+            const response = await fetch(`${API_BASE_URL}/api/user/progress?user_id=${USER_ID}`);
+            if (response.ok) {
+                const data = await response.json();
+                setStreakData(data);
+
+                // Check if it's today's data
+                const today = new Date().toISOString().split('T')[0];
+                if (data.last_completed_date === today && data.completed_tasks) {
+                    setCompletedTasks(new Set(data.completed_tasks));
+                } else {
+                    // New day, reset tasks but keep streak
+                    setCompletedTasks(new Set());
+                }
+            }
+        } catch (error) {
+            console.error('Error loading progress:', error);
+            // Fallback to localStorage
+            loadFromLocalStorage();
+        }
+    }, []);
+
+    // Load from localStorage (fallback)
+    const loadFromLocalStorage = () => {
+        const today = new Date().toISOString().split('T')[0];
+        const storageKey = `selfcare_${today}`;
+        const saved = localStorage.getItem(storageKey);
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                setCompletedTasks(new Set(parsed));
+            } catch (e) {
+                console.error('Failed to parse saved tasks:', e);
+            }
+        }
+    };
+
+    // Save progress to backend
+    const saveProgress = useCallback(async (tasks: Set<string>) => {
+        if (isSyncing) return; // Prevent concurrent saves
+
+        setIsSyncing(true);
+        try {
+            const response = await fetch(`${API_BASE_URL}/api/user/progress`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    model: 'mistral',
-                    prompt: promptText,
-                    stream: false
+                    user_id: USER_ID,
+                    completed_tasks: [...tasks]
                 })
             });
 
-            if (!response.ok) throw new Error('Failed to fetch AI picks');
-
-            const data = await response.json();
-
-            // Parse the response to extract picks
-            const picks = parseAIResponse(data.response);
-            setAiPicks(picks);
-        } catch (error) {
-            console.error('AI Picks Error:', error);
-            // Fallback picks
-            setAiPicks([
-                {
-                    title: 'Understanding Your Mood Swings',
-                    reason: 'Your recent mood patterns show variation throughout the week.',
-                    actionTip: 'Track your mood daily to identify patterns and triggers.'
-                },
-                {
-                    title: 'Energy-Boosting Indian Foods',
-                    reason: 'Low energy levels detected in recent logs.',
-                    actionTip: 'Try iron-rich foods like spinach and jaggery.'
-                },
-                {
-                    title: 'Gentle Yoga for Beginners',
-                    reason: 'Physical activity can help balance hormones and improve mood.',
-                    actionTip: 'Start with 10-minute morning stretches.'
-                }
-            ]);
-        } finally {
-            setIsLoadingPicks(false);
-        }
-    };
-
-    const parseAIResponse = (response: string): AIPick[] => {
-        const picks: AIPick[] = [];
-        const lines = response.split('\n');
-        let currentPick: Partial<AIPick> = {};
-
-        for (const line of lines) {
-            const trimmed = line.trim();
-            if (trimmed.startsWith('Title:') || /^\d+\)\s*Title:/.test(trimmed)) {
-                if (currentPick.title) picks.push(currentPick as AIPick);
-                currentPick = { title: trimmed.split('Title:')[1]?.trim() || '' };
-            } else if (trimmed.startsWith('Why:')) {
-                currentPick.reason = trimmed.split('Why:')[1]?.trim() || '';
-            } else if (trimmed.startsWith('Action:')) {
-                currentPick.actionTip = trimmed.split('Action:')[1]?.trim() || '';
+            if (response.ok) {
+                const data = await response.json();
+                setStreakData(data);
             }
+        } catch (error) {
+            console.error('Error saving progress:', error);
+        } finally {
+            setIsSyncing(false);
         }
-        if (currentPick.title) picks.push(currentPick as AIPick);
 
-        return picks.slice(0, 3);
+        // Also save to localStorage as backup
+        const today = new Date().toISOString().split('T')[0];
+        const storageKey = `selfcare_${today}`;
+        localStorage.setItem(storageKey, JSON.stringify([...tasks]));
+    }, [isSyncing]);
+
+    // Load breathing exercise
+    useEffect(() => {
+        try {
+            const data = getEmotionalSupport({
+                logs: state.logs,
+                user: state.user,
+                cycleDay: 1
+            });
+            setBreathingExercise(data.breathingExercise);
+        } catch {
+            setBreathingExercise([
+                { step: 1, instruction: "Breathe in slowly through your nose", duration: "4 seconds" },
+                { step: 2, instruction: "Hold your breath gently", duration: "4 seconds" },
+                { step: 3, instruction: "Exhale slowly through your mouth", duration: "4 seconds" },
+                { step: 4, instruction: "Hold empty and rest", duration: "4 seconds" },
+            ]);
+        }
+    }, [state.logs, state.user]);
+
+    // Load progress on mount
+    useEffect(() => {
+        loadProgress();
+    }, [loadProgress]);
+
+    // Breathing exercise timer
+    useEffect(() => {
+        if (!isBreathing || breathingExercise.length === 0) return;
+
+        const timer = setInterval(() => {
+            setActiveBreathingStep(prev => (prev + 1) % breathingExercise.length);
+        }, 4000);
+
+        return () => clearInterval(timer);
+    }, [isBreathing, breathingExercise]);
+
+    const toggleTask = (taskId: string) => {
+        const newCompleted = new Set(completedTasks);
+        if (newCompleted.has(taskId)) {
+            newCompleted.delete(taskId);
+        } else {
+            newCompleted.add(taskId);
+        }
+        setCompletedTasks(newCompleted);
+
+        // Save progress (debounced via state)
+        saveProgress(newCompleted);
     };
 
-    useEffect(() => {
-        fetchAIPicks();
-    }, []);
+    const toggleBreathing = () => {
+        setIsBreathing(!isBreathing);
+        setActiveBreathingStep(0);
+    };
+
+    const completionPercentage = Math.round((completedTasks.size / SELF_CARE_TASKS.length) * 100);
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
+            {/* Header */}
             <header>
-                <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Education Hub</h1>
-                <p className="text-slate-600 dark:text-slate-400">Personalized learning just for you.</p>
+                <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">
+                    Emotional Support Center
+                </h1>
+                <p className="text-slate-600 dark:text-slate-400">
+                    Take care of yourself, one step at a time 💜
+                </p>
             </header>
 
-            {/* AI Picks Section */}
-            <div className="bg-gradient-to-br from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 rounded-3xl p-8 border border-purple-100 dark:border-purple-800">
-                <div className="flex items-center gap-3 mb-6">
-                    <Sparkles className="w-7 h-7 text-purple-600 dark:text-purple-400" />
-                    <h2 className="text-2xl font-bold text-slate-900 dark:text-white">AI Picks For You</h2>
-                </div>
-
-                {isLoadingPicks ? (
-                    <div className="text-center py-12 text-slate-500 dark:text-slate-400">
-                        <div className="inline-block animate-spin rounded-full h-10 w-10 border-4 border-purple-500 border-t-transparent"></div>
-                        <p className="mt-3 text-sm">Personalizing your recommendations...</p>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {aiPicks.map((pick, idx) => (
-                            <div key={idx} className="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-700 hover:shadow-md transition-shadow">
-                                <div className="flex items-start gap-3 mb-4">
-                                    <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-full flex items-center justify-center flex-shrink-0">
-                                        <Lightbulb className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                                    </div>
-                                    <h3 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">{pick.title}</h3>
-                                </div>
-                                <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">
-                                    <span className="font-semibold text-slate-700 dark:text-slate-300">Why:</span> {pick.reason}
+            {/* Streak Card */}
+            {streakData && streakData.streak_count > 0 && (
+                <div className="bg-gradient-to-r from-orange-50 to-red-50 dark:from-orange-900/20 dark:to-red-900/20 rounded-2xl p-6 border-2 border-orange-200 dark:border-orange-800">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-4">
+                            <div className="w-16 h-16 bg-gradient-to-br from-orange-400 to-red-500 rounded-full flex items-center justify-center">
+                                <Flame className="w-8 h-8 text-white" />
+                            </div>
+                            <div>
+                                <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
+                                    {streakData.streak_count} Day Streak! 🔥
+                                </h3>
+                                <p className="text-sm text-slate-600 dark:text-slate-400">
+                                    Keep it up! You're doing amazing.
                                 </p>
-                                <div className="bg-purple-50 dark:bg-purple-900/20 p-3 rounded-lg">
-                                    <p className="text-sm text-purple-700 dark:text-purple-300">
-                                        <span className="font-semibold">💡 Action:</span> {pick.actionTip}
-                                    </p>
+                            </div>
+                        </div>
+                        <div className="text-right">
+                            <div className="text-3xl font-bold text-orange-600 dark:text-orange-400">
+                                {completedTasks.size}/{SELF_CARE_TASKS.length}
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                                Today's Progress
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Today's Self-Care Tasks */}
+            <div className="bg-gradient-to-br from-pink-50 to-purple-50 dark:from-pink-900/20 dark:to-purple-900/20 rounded-3xl p-8 border border-pink-100 dark:border-pink-800">
+                <div className="flex items-center justify-between mb-6">
+                    <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
+                        Today's Self-Care Tasks
+                    </h2>
+                    {completedTasks.size > 0 && (
+                        <div className="flex items-center gap-2">
+                            <div className="text-sm font-medium text-slate-600 dark:text-slate-400">
+                                {completedTasks.size} of {SELF_CARE_TASKS.length} done
+                            </div>
+                            <div className="w-16 h-16 relative">
+                                <svg className="w-16 h-16 transform -rotate-90">
+                                    <circle
+                                        cx="32"
+                                        cy="32"
+                                        r="28"
+                                        stroke="currentColor"
+                                        strokeWidth="4"
+                                        fill="none"
+                                        className="text-slate-200 dark:text-slate-700"
+                                    />
+                                    <circle
+                                        cx="32"
+                                        cy="32"
+                                        r="28"
+                                        stroke="currentColor"
+                                        strokeWidth="4"
+                                        fill="none"
+                                        strokeDasharray={`${2 * Math.PI * 28}`}
+                                        strokeDashoffset={`${2 * Math.PI * 28 * (1 - completionPercentage / 100)}`}
+                                        className="text-pink-500 transition-all duration-500"
+                                    />
+                                </svg>
+                                <div className="absolute inset-0 flex items-center justify-center">
+                                    <span className="text-xs font-bold text-pink-600 dark:text-pink-400">
+                                        {completionPercentage}%
+                                    </span>
                                 </div>
                             </div>
-                        ))}
+                        </div>
+                    )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {SELF_CARE_TASKS.map((task) => {
+                        const isCompleted = completedTasks.has(task.id);
+                        return (
+                            <button
+                                key={task.id}
+                                onClick={() => toggleTask(task.id)}
+                                className={`flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 hover:scale-105 ${isCompleted
+                                        ? 'bg-pink-200 dark:bg-pink-800/40 border-2 border-pink-400 dark:border-pink-600'
+                                        : 'bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-pink-300 dark:hover:border-pink-700'
+                                    }`}
+                            >
+                                <div className="flex-shrink-0">
+                                    {isCompleted ? (
+                                        <CheckCircle2 className="w-8 h-8 text-pink-600 dark:text-pink-400" />
+                                    ) : (
+                                        <Circle className="w-8 h-8 text-slate-400 dark:text-slate-600" />
+                                    )}
+                                </div>
+                                <div className="flex-1 text-left">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-2xl">{task.emoji}</span>
+                                        <span
+                                            className={`font-medium ${isCompleted
+                                                    ? 'text-pink-900 dark:text-pink-200 line-through'
+                                                    : 'text-slate-900 dark:text-white'
+                                                }`}
+                                        >
+                                            {task.label}
+                                        </span>
+                                    </div>
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {completedTasks.size === SELF_CARE_TASKS.length && (
+                    <div className="mt-6 bg-gradient-to-r from-pink-400 to-purple-400 dark:from-pink-600 dark:to-purple-600 rounded-2xl p-6 text-center">
+                        <p className="text-white text-xl font-bold mb-2">
+                            🎉 Amazing! You've completed all your self-care tasks today! 🎉
+                        </p>
+                        <p className="text-white/90 text-sm">
+                            You're taking such good care of yourself. Keep it up! 💖
+                        </p>
                     </div>
                 )}
+            </div>
+
+            {/* Breathing Exercise */}
+            <div className="bg-gradient-to-br from-blue-50 to-cyan-50 dark:from-blue-900/20 dark:to-cyan-900/20 rounded-3xl p-6 border border-blue-100 dark:border-blue-800">
+                <div className="flex items-center justify-between mb-6">
+                    <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/40 rounded-full flex items-center justify-center">
+                            <Wind className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+                        </div>
+                        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Breathing Exercise</h2>
+                    </div>
+                    <button
+                        onClick={toggleBreathing}
+                        className={`px-5 py-2 rounded-xl font-medium transition-all ${isBreathing
+                                ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 hover:bg-red-200'
+                                : 'bg-blue-600 text-white hover:bg-blue-700'
+                            }`}
+                    >
+                        {isBreathing ? 'Stop' : 'Start'}
+                    </button>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {breathingExercise.map((step: BreathingStep, idx: number) => (
+                        <div
+                            key={idx}
+                            className={`p-4 rounded-xl transition-all duration-500 ${isBreathing && activeBreathingStep === idx
+                                    ? 'bg-blue-200 dark:bg-blue-800 scale-105 shadow-lg'
+                                    : 'bg-white/60 dark:bg-slate-800/60'
+                                }`}
+                        >
+                            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400 mb-2">
+                                {step.step}
+                            </div>
+                            <p className="text-sm text-slate-700 dark:text-slate-300 font-medium mb-1">
+                                {step.instruction}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-500">
+                                {step.duration}
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Chat with Buddy Button */}
+            <div className="flex justify-center pt-4">
+                <button
+                    onClick={() => navigate('/coach')}
+                    className="flex items-center gap-3 px-8 py-4 bg-gradient-to-r from-primary-600 to-secondary-500 text-white rounded-2xl font-semibold text-lg shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300"
+                >
+                    <MessageCircle className="w-6 h-6" />
+                    Chat with Buddy
+                </button>
             </div>
         </div>
     );

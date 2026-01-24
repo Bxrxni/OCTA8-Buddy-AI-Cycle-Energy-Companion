@@ -6,9 +6,11 @@ import {
     Smile,
     Utensils,
     Sparkles,
-    BookOpen,
+    Heart,
+    HeartPulse,
     HeartHandshake,
     User,
+    Users,
     Menu,
     LogOut,
     X
@@ -22,7 +24,9 @@ const NAV_ITEMS = [
     { path: '/mood', label: 'Mood Monitor', icon: Smile },
     { path: '/nutrition', label: 'Nutrition', icon: Utensils },
     { path: '/coach', label: 'Buddy', icon: Sparkles },
-    { path: '/education', label: 'Education', icon: BookOpen },
+    { path: '/education', label: 'EmoBuddy', icon: Heart },
+    { path: '/community', label: 'Community Wall', icon: Users },
+    { path: '/first-period-support', label: 'First Period Help', icon: HeartPulse },
     { path: '/support', label: 'Crisis Support', icon: HeartHandshake },
     { path: '/profile', label: 'Profile', icon: User },
 ];
