@@ -110,7 +110,7 @@ export const HealthCoach: React.FC = () => {
 
         // Enhanced context
         const mood = currentLog.mood?.level ? `${currentLog.mood.level}/5` : 'Unknown';
-        const energy = currentLog.energy?.level ? `${currentLog.energy.level}/5` : 'Unknown';
+        // const energy = currentLog.energy?.level ? `${currentLog.energy.level}/5` : 'Unknown';
         const stress = currentLog.symptoms?.some(s => s.toLowerCase().includes('stress')) ? 'High' : 'Normal';
 
         // Calculate phase from cycle info (simplified)
@@ -118,7 +118,7 @@ export const HealthCoach: React.FC = () => {
 
         try {
             // Call backend API with enhanced context
-            const response = await api.chat(userId, userMsg.text, {
+            const response = await api.chat(userId.toString(), userMsg.text, {
                 mood,
                 stress,
                 phase,

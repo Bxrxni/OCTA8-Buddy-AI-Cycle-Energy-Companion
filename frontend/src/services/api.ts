@@ -152,7 +152,7 @@ export const api = {
     },
 
     // Save individual chat message (if needed for manual sync)
-    saveChatMessage: async (userId: number, sender: string, message: string) => {
+    saveChatMessage: async (_userId: number, _sender: string, _message: string) => {
         try {
             // Note: This is handled automatically by the /api/chat endpoint
             // This method is here for potential future use

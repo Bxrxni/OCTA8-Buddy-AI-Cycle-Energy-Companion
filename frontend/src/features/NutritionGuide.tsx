@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Droplets, AlertTriangle, CheckCircle, Coffee, Sun, Moon, Sparkles, Apple, Info } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+// import { useApp } from '../context/AppContext';
 import { getCycleInfo } from '../utils/cycleLogic';
 import { getNutritionByPhase, getHydrationMessage } from '../utils/nutritionLogic';
 import type { Nutrient, Meal } from '../utils/nutritionLogic';
@@ -71,8 +71,8 @@ const HydrationTracker: React.FC<{ target: number; current: number; onUpdate: (v
                     key={i}
                     onClick={() => onUpdate(i < current ? i : i + 1)}
                     className={`w-8 h-10 rounded-lg transition-all transform hover:scale-105 ${i < current
-                            ? 'bg-blue-500 shadow-lg shadow-blue-500/30'
-                            : 'bg-blue-200 dark:bg-blue-800/50 hover:bg-blue-300'
+                        ? 'bg-blue-500 shadow-lg shadow-blue-500/30'
+                        : 'bg-blue-200 dark:bg-blue-800/50 hover:bg-blue-300'
                         }`}
                     aria-label={`Glass ${i + 1}`}
                 />
@@ -108,7 +108,7 @@ const FoodsToAvoid: React.FC<{ foods: string[] }> = ({ foods }) => (
 // ============================================
 
 export const NutritionGuide: React.FC = () => {
-    const { state } = useApp();
+    // const { state } = useApp(); // Unused
 
     // Get current cycle day from state or default to 1
     const [cycleDay, setCycleDay] = useState<number>(1);

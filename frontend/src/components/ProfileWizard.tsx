@@ -28,7 +28,7 @@ export const ProfileWizard: React.FC = () => {
             setLoading(true);
             try {
                 // Check if user exists in Supabase
-                const { data: existingUsers, error } = await supabase
+                const { data: existingUsers } = await supabase
                     .from('users')
                     .select('id, username')
                     .eq('username', formData.name)
