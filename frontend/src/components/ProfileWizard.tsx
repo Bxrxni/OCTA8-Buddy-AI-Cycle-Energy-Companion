@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import type { UserProfile } from '../types';
 import { ArrowRight, Heart, Moon, Sparkles, Check, Calendar } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
-import { supabase } from '../lib/supabase';
+
 
 const GOALS_OPTIONS = [
     { id: 'track_cycle', label: 'Track my cycle', icon: Calendar },
