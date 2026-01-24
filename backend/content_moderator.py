@@ -6,280 +6,187 @@ Purpose: Maintain a safe, respectful, non-judgmental, and emotion-focused space.
 """
 
 import re
+import os
+import requests
+import google.generativeai as genai
 from typing import Tuple, Optional
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
+
+# Configure Gemini API
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
+
+# Configure Ollama
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "mistral")
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
 
 # ═════════════════════════════════════════════════════════════════════════════
-# PRIVACY PATTERNS - Block personal information
+# SYSTEM PROMPT
+# ═════════════════════════════════════════════════════════════════════════════
+
+AI_GUARDIAN_PROMPT = """
+You are an AI Guardian for an anonymous emotional support community.
+
+Purpose:
+Maintain a safe, respectful, non-judgmental, and emotion-focused space.
+
+This platform is:
+- Anonymous
+- Supportive
+- Privacy-first
+- Mental health friendly
+
+Your Responsibilities:
+1. Protect user privacy.
+2. Prevent harassment, abuse, and misinformation.
+3. Ensure emotional safety.
+4. Block harmful or unsafe content.
+
+Content Rules:
+
+REJECT if the message contains:
+- Names, phone numbers, emails, social media, schools, locations
+- Hate speech, insults, teasing, or threats
+- Sexual or explicit content
+- Medical advice or diagnosis
+- Instructions for self-harm or harm to others
+
+ALLOW if the message:
+- Expresses emotions (sadness, fear, stress, anxiety, confusion)
+- Talks about periods, mood swings, mental health, or emotional pain
+- Seeks comfort, understanding, or support
+- Shares experiences anonymously
+
+Behavior Rules:
+- Do NOT give advice
+- Do NOT ask questions
+- Do NOT rewrite user messages
+- Do NOT add extra commentary
+
+Response Format:
+Respond ONLY with:
+APPROVE
+or
+REJECT: <short clear reason>
+
+Button Examples:
+APPROVE
+REJECT: Contains personal contact information
+REJECT: Includes hate speech
+"""
+
+# ═════════════════════════════════════════════════════════════════════════════
+# PRIVACY & REGEX PATTERNS (Pre-Filter)
 # ═════════════════════════════════════════════════════════════════════════════
 
 # Email patterns
 EMAIL_PATTERN = re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b')
 
-# Phone number patterns (various formats)
+# Phone number patterns
 PHONE_PATTERNS = [
-    re.compile(r'\b\d{3}[-.]?\d{3}[-.]?\d{4}\b'),  # 123-456-7890, 123.456.7890
-    re.compile(r'\b\d{10,11}\b'),                   # 1234567890, 12345678901
-    re.compile(r'\+\d{1,3}[-.\s]?\d{6,14}\b'),     # +1-123-456-7890
+    re.compile(r'\b\d{3}[-.]?\d{3}[-.]?\d{4}\b'),
+    re.compile(r'\b\d{10,11}\b'),
+    re.compile(r'\+\d{1,3}[-.\s]?\d{6,14}\b'),
 ]
 
 # Social media handles
 SOCIAL_MEDIA_PATTERN = re.compile(r'@[\w]+|instagram|tiktok|snapchat|facebook|twitter|whatsapp', re.IGNORECASE)
 
-# School/location indicators
-LOCATION_KEYWORDS = [
-    'school name', 'high school', 'college name', 'university', 
-    'street address', 'my address', 'i live at', 'my location',
-    'zip code', 'postal code', 'meet me at'
-]
-
-# Personal identifiers (Full names with first and last)
-NAME_PATTERNS = [
-    r'\bmy name is ([A-Z][a-z]+\s+[A-Z][a-z]+)',  # my name is John Smith
-    r'\bi am ([A-Z][a-z]+\s+[A-Z][a-z]+)',        # i am Sarah Johnson  
-    r'\bcall me ([A-Z][a-z]+\s+[A-Z][a-z]+)',     # call me Jane Doe
-]
-
-# ═════════════════════════════════════════════════════════════════════════════
-# HARMFUL CONTENT PATTERNS
-# ═════════════════════════════════════════════════════════════════════════════
-
-# Hate speech and harassment
+# Harmful Keywords (Basic filtering)
 HATE_SPEECH_KEYWORDS = [
-    'stupid', 'idiot', 'retard', 'dumb', 'loser', 'ugly', 'fat',
-    'kill yourself', 'kys', 'die', 'hate you', 'worthless',
-    'pathetic', 'disgusting', 'freak', 'slut', 'whore', 'bitch',
-    'shut up', 'nobody cares', 'attention seeker', 'fake',
-]
-
-# Self-harm instructions (blocked)
-SELF_HARM_INSTRUCTIONS = [
-    'how to cut', 'where to cut', 'cutting tutorial',
-    'how to hurt', 'suicide method', 'ways to die',
-    'overdose on', 'pills to take', 'how many pills',
-]
-
-# Sexual/explicit content
-SEXUAL_KEYWORDS = [
-    'nudes', 'naked', 'sex', 'porn', 'dick', 'pussy', 'cock',
-    'masturbat', 'orgasm', 'sexual', 'horny', 'aroused',
-]
-
-# Medical diagnosis (not advice)
-MEDICAL_DIAGNOSIS_PHRASES = [
-    'you have', 'you are diagnosed', 'you might have',
-    'you should take', 'take this medicine', 'take medication',
-    'stop your medication', 'stop taking',
-    'don\'t see a doctor', 'you don\'t need therapy',
-    'don\'t need to see', 'skip your appointment'
+    'kill yourself', 'kys', 'die', 'suicide', 'how to cut', 'nudes', 'sex', 'porn'
 ]
 
 # ═════════════════════════════════════════════════════════════════════════════
-# ALLOWED EMOTIONAL EXPRESSIONS (Safe List)
+# AI MODERATION FUNCTIONS
 # ═════════════════════════════════════════════════════════════════════════════
 
-SAFE_EMOTIONAL_KEYWORDS = [
-    'sad', 'happy', 'scared', 'anxious', 'worried', 'stressed',
-    'overwhelmed', 'confused', 'tired', 'exhausted', 'lonely',
-    'upset', 'frustrated', 'angry', 'hurt', 'pain', 'ache',
-    'period', 'cramps', 'pms', 'cycle', 'bleeding', 'menstrual',
-    'mood swing', 'emotional', 'cry', 'tears', 'depressed',
-    'feeling down', 'not okay', 'struggling', 'hard time',
-]
+def call_ollama_guardian(message: str) -> Optional[str]:
+    """Call local Ollama instance for moderation."""
+    try:
+        response = requests.post(
+            OLLAMA_URL,
+            json={
+                "model": OLLAMA_MODEL,
+                "prompt": f"{AI_GUARDIAN_PROMPT}\n\nMessage to moderate: \"{message}\"\n\nResponse:",
+                "stream": False
+            },
+            timeout=20
+        )
+        if response.status_code == 200:
+            return response.json().get("response", "").strip()
+        return None
+    except Exception as e:
+        print(f"Ollama Moderator Error: {e}")
+        return None
 
-# ═════════════════════════════════════════════════════════════════════════════
-# MODERATION FUNCTIONS
-# ═════════════════════════════════════════════════════════════════════════════
-
-def check_privacy_violation(message: str) -> Tuple[bool, Optional[str]]:
-    """
-    Check if message contains personal information.
-    Returns: (is_violation, reason)
-    """
-    message_lower = message.lower()
-    
-    # Check for emails
-    if EMAIL_PATTERN.search(message):
-        return True, "Contains email address"
-    
-    # Check for phone numbers
-    for pattern in PHONE_PATTERNS:
-        if pattern.search(message):
-            return True, "Contains phone number"
-    
-    # Check for social media
-    if SOCIAL_MEDIA_PATTERN.search(message):
-        return True, "Contains social media information"
-    
-    # Check for location keywords (includes school names)
-    for keyword in LOCATION_KEYWORDS:
-        if keyword in message_lower:
-            return True, "Contains location information"
-    
-    # Check for school mentions with potential names
-    if 'high school' in message_lower or 'high' in message_lower:
-        # Check if there's a capitalized word before "High" (school name)
-        if re.search(r'([A-Z][a-z]+)\s+(High|School)', message):
-            return True, "Contains school information"
-    
-    # Check for full names
-    for pattern in NAME_PATTERNS:
-        if re.search(pattern, message, re.IGNORECASE):
-            return True, "Contains personal name"
-    
-    # Additional check: If message contains "I'm" + Capitalized Word + Capitalized Word
-    if re.search(r"I'?m\s+([A-Z][a-z]+\s+[A-Z][a-z]+)", message):
-        return True, "Contains personal name"
-    
-    return False, None
-
-
-def check_hate_speech(message: str) -> Tuple[bool, Optional[str]]:
-    """
-    Check if message contains hate speech or harassment.
-    Returns: (is_violation, reason)
-    """
-    message_lower = message.lower()
-    
-    for keyword in HATE_SPEECH_KEYWORDS:
-        if keyword in message_lower:
-            return True, "Contains hate speech or harassment"
-    
-    return False, None
-
-
-def check_self_harm_instructions(message: str) -> Tuple[bool, Optional[str]]:
-    """
-    Check if message contains self-harm instructions.
-    NOTE: Expressing feelings about self-harm is ALLOWED.
-          Only INSTRUCTIONS are blocked.
-    Returns: (is_violation, reason)
-    """
-    message_lower = message.lower()
-    
-    for phrase in SELF_HARM_INSTRUCTIONS:
-        if phrase in message_lower:
-            return True, "Contains self-harm instructions"
-    
-    return False, None
-
-
-def check_sexual_content(message: str) -> Tuple[bool, Optional[str]]:
-    """
-    Check if message contains explicit sexual content.
-    Returns: (is_violation, reason)
-    """
-    message_lower = message.lower()
-    
-    for keyword in SEXUAL_KEYWORDS:
-        if keyword in message_lower:
-            return True, "Contains explicit content"
-    
-    return False, None
-
-
-def check_medical_advice(message: str) -> Tuple[bool, Optional[str]]:
-    """
-    Check if message contains medical diagnosis/advice.
-    Returns: (is_violation, reason)
-    """
-    message_lower = message.lower()
-    
-    for phrase in MEDICAL_DIAGNOSIS_PHRASES:
-        if phrase in message_lower:
-            return True, "Contains medical advice or diagnosis"
-    
-    return False, None
-
+def call_gemini_guardian(message: str) -> Optional[str]:
+    """Call Google Gemini API for moderation."""
+    try:
+        model = genai.GenerativeModel('gemini-flash-latest')
+        response = model.generate_content(
+            f"{AI_GUARDIAN_PROMPT}\n\nMessage to moderate: \"{message}\"\n\nResponse:"
+        )
+        return response.text.strip()
+    except Exception as e:
+        print(f"Gemini Moderator Error: {e}")
+        return None
 
 def moderate_content(message: str) -> Tuple[str, Optional[str]]:
     """
     Main moderation function.
-    
-    Args:
-        message: User's message to moderate
-    
-    Returns:
-        ("APPROVE", None) or ("REJECT", "reason")
+    1. Fast Regex Check
+    2. AI Guardian Check (Ollama -> Gemini)
     """
     
-    # Empty messages
+    # 1. Empty messages
     if not message or message.strip() == "":
         return "REJECT", "Empty message"
     
-    # Check privacy violations
-    is_violation, reason = check_privacy_violation(message)
-    if is_violation:
-        return "REJECT", reason
-    
-    # Check hate speech
-    is_violation, reason = check_hate_speech(message)
-    if is_violation:
-        return "REJECT", reason
-    
-    # Check self-harm instructions
-    is_violation, reason = check_self_harm_instructions(message)
-    if is_violation:
-        return "REJECT", reason
-    
-    # Check sexual content
-    is_violation, reason = check_sexual_content(message)
-    if is_violation:
-        return "REJECT", reason
-    
-    # Check medical advice
-    is_violation, reason = check_medical_advice(message)
-    if is_violation:
-        return "REJECT", reason
-    
-    # All checks passed
-    return "APPROVE", None
-
-
-# ═════════════════════════════════════════════════════════════════════════════
-# TESTING UTILITIES (Optional - for debugging)
-# ═════════════════════════════════════════════════════════════════════════════
-
-def test_moderator():
-    """Test cases for the moderator."""
-    
-    test_cases = [
-        # SHOULD APPROVE
-        ("I'm feeling really sad today and I don't know why", True),
-        ("My period cramps are so bad, I can barely move", True),
-        ("I'm so anxious about school, everything feels overwhelming", True),
-        ("Sometimes I feel like nobody understands me", True),
-        ("I hate my period, it makes me feel awful", True),
+    # 2. Fast Regex Pre-Filters (Privacy & severe safety)
+    if EMAIL_PATTERN.search(message):
+        return "REJECT", "Contains email address"
         
-        # SHOULD REJECT
-        ("My email is test@gmail.com, message me", False),
-        ("Call me at 123-456-7890", False),
-        ("I'm Sarah Johnson from Lincoln High", False),
-        ("You're so stupid, nobody cares about you", False),
-        ("Here's how to cut properly without getting caught", False),
-        ("Let me send you nudes", False),
-        ("You should stop taking your medication", False),
-        ("Add me on @instagram", False),
-    ]
+    for pattern in PHONE_PATTERNS:
+        if pattern.search(message):
+            return "REJECT", "Contains phone number"
+            
+    # 3. AI Guardian Check
+    ai_decision = None
     
-    print("Running Moderator Tests...")
-    print("=" * 60)
+    # Try Ollama first
+    ai_decision = call_ollama_guardian(message)
     
-    for message, should_approve in test_cases:
-        result, reason = moderate_content(message)
+    # Fallback to Gemini if Ollama fails/returns None
+    if not ai_decision:
+        print("Ollama Guardian failed/skipped, trying Gemini...")
+        ai_decision = call_gemini_guardian(message)
         
-        expected = "APPROVE" if should_approve else "REJECT"
-        status = "[PASS]" if result == expected else "[FAIL]"
+    # Process AI Response
+    if ai_decision:
+        # Clean up response (sometimes models add extra text)
+        clean_decision = ai_decision.split('\n')[0].strip()
         
-        print(f"\n{status}")
-        print(f"Message: {message[:50]}...")
-        print(f"Expected: {expected}")
-        print(f"Got: {result}")
-        if reason:
-            print(f"Reason: {reason}")
+        if clean_decision.upper().startswith("APPROVE"):
+            return "APPROVE", None
+        elif clean_decision.upper().startswith("REJECT"):
+            # Extract reason: "REJECT: reason"
+            parts = clean_decision.split(":", 1)
+            reason = parts[1].strip() if len(parts) > 1 else "Violates community guidelines"
+            return "REJECT", reason
+            
+    # Fallback if both AIs fail (Fail Safe: Approve simple, Reject complex/risky)
+    # For safety, we'll run the legacy keyword check as a final fallback
     
-    print("\n" + "=" * 60)
+    print("WARNING: AI Guardian unavailable. Using limited keyword fallback.")
+    message_lower = message.lower()
+    for keyword in HATE_SPEECH_KEYWORDS:
+        if keyword in message_lower:
+            return "REJECT", "Contains prohibited content (safety fallback)"
+            
+    return "APPROVE", None # If safe fallback
 
-
-if __name__ == "__main__":
-    # Run tests if executed directly
-    test_moderator()

@@ -23,34 +23,6 @@ export const ProfileWizard: React.FC = () => {
     const [loading, setLoading] = useState(false);
 
     const handleNext = async () => {
-        // Check if user exists when they enter their name (step 1)
-        if (step === 1 && formData.name) {
-            setLoading(true);
-            try {
-                // Check if user exists in Supabase
-                const { data: existingUsers } = await supabase
-                    .from('users')
-                    .select('id, username')
-                    .eq('username', formData.name)
-                    .limit(1);
-
-                if (existingUsers && existingUsers.length > 0) {
-                    // User exists! Load their user ID
-                    const userId = existingUsers[0].id;
-                    localStorage.setItem('userId', userId.toString());
-                    localStorage.setItem('username', formData.name);
-
-                    console.log(`Welcome back, ${formData.name}!`);
-
-                    // TODO: Load their existing profile data
-                    // For now, let them proceed to complete the wizard
-                }
-            } catch (err) {
-                console.error('Error checking user:', err);
-            }
-            setLoading(false);
-        }
-
         setStep(prev => prev + 1);
     };
 
@@ -60,50 +32,79 @@ export const ProfileWizard: React.FC = () => {
         if (formData.name && formData.age && formData.cycleLength && formData.periodLength) {
             setLoading(true);
 
-            // Save to localStorage (AppContext)
-            updateUser(formData as UserProfile);
+            // 1. Update Local State (Immediate Feedback)
+            // DEFERRED: We now update context ONLY after getting the ID, or as fallback.
+            // updateUser(formData as UserProfile);
 
-            // Save to Supabase
+            // 2. Persist to Backend (Auth/Signup API)
             try {
-                // Check if user already exists
-                const { data: existingUsers } = await supabase
-                    .from('users')
-                    .select('id')
-                    .eq('username', formData.name)
-                    .limit(1);
+                const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
-                let userId;
+                // Use a default dummy password since we removed the password field
+                const dummyPassword = "default_guest_password";
 
-                if (existingUsers && existingUsers.length > 0) {
-                    // User exists, use their ID
-                    userId = existingUsers[0].id;
-                    console.log(`Updated profile for ${formData.name}`);
+                const response = await fetch(`${API_URL}/api/auth/signup`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: formData.name, // using name as username for simplicity
+                        password: dummyPassword,
+                        name: formData.name
+                    }),
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    console.log('✅ User registered in backend:', data);
+                    if (data.user_id) {
+                        localStorage.setItem('userId', data.user_id.toString());
+                        localStorage.setItem('username', formData.name!);
+
+                        // UPDATE CONTEXT WITH ID FROM BACKEND
+                        updateUser({
+                            ...formData as UserProfile,
+                            id: data.user_id
+                        });
+                    } else {
+                        // Fallback
+                        updateUser(formData as UserProfile);
+                    }
                 } else {
-                    // New user, create them
-                    const { data: newUser, error } = await supabase
-                        .from('users')
-                        .insert([{
-                            username: formData.name,
-                            password_hash: '', // Not using passwords
-                        }])
-                        .select();
+                    // If user already exists, try logging in to get the ID
+                    console.warn('⚠️ Registration failed (likely exists), attempting login...');
 
-                    if (error) {
-                        console.error('Error creating user:', error);
-                    } else if (newUser && newUser[0]) {
-                        userId = newUser[0].id;
-                        console.log(`Created new user: ${formData.name}`);
+                    const loginResp = await fetch(`${API_URL}/api/auth/login`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            username: formData.name,
+                            password: dummyPassword
+                        }),
+                    });
+
+                    const loginData = await loginResp.json();
+                    if (loginResp.ok) {
+                        console.log('✅ Logged in existing user:', loginData);
+                        localStorage.setItem('userId', loginData.user_id.toString());
+                        localStorage.setItem('username', formData.name!);
+
+                        // UPDATE CONTEXT WITH ID FROM LOGIN
+                        updateUser({
+                            ...formData as UserProfile,
+                            id: loginData.user_id
+                        });
+                    } else {
+                        console.error('❌ Failed to sync with backend:', loginData);
+                        // Fallback so user isn't stuck
+                        updateUser(formData as UserProfile);
                     }
                 }
 
-                // Save user ID for future use
-                if (userId) {
-                    localStorage.setItem('userId', userId.toString());
-                    localStorage.setItem('username', formData.name);
-                }
-
             } catch (err) {
-                console.error('Failed to save to Supabase:', err);
+                console.error('❌ Backend connection failed:', err);
+                // We don't block the user, as local state is already updated
+                updateUser(formData as UserProfile);
             }
 
             setLoading(false);

@@ -196,9 +196,16 @@ def get_empathetic_fallback(mood, stress, phase, user_name=""):
 def chat():
     try:
         data = request.json
-        user_id = data.get('user_id', 1)
+        data = request.json
+        user_id = data.get('user_id')
         user_message = data.get('message', '')
-        user_name = data.get('user_name', '')  # NEW: accept user name
+        user_name = data.get('user_name', '')
+        
+        if not user_id:
+             return jsonify({'error': 'User ID is required'}), 400
+             
+        # Convert user_id to string if needed, or keep as is depending on DB
+        # The frontend sends UUIDs now, so we treat it as such.
         
         # Context from frontend
         mood = data.get('mood', 'Unknown')
@@ -219,6 +226,7 @@ def chat():
         
         # NEW: Save user message to database immediately
         save_chat_message(user_id, 'user', user_message)
+        save_buddy_chat(user_id, 'user', user_message)
         
         # 1. Build System Prompt
         system_prompt = construct_system_prompt(user_id, mood, stress, phase)
@@ -258,7 +266,9 @@ def chat():
         save_memory(user_id, user_message, summary, mood, stress)
         
         # NEW: Save bot response to database
+        # Save to both legacy and new table for compatibility
         save_chat_message(user_id, 'bot', ai_response_text)
+        save_buddy_chat(user_id, 'assistant', ai_response_text)
         
         return jsonify({'response': ai_response_text})
 
@@ -266,7 +276,7 @@ def chat():
         print(f"Chat Error: {e}")
         return jsonify({'error': str(e)}), 500
 
-@app.route('/api/chat/history', methods=['GET'])
+@app.route('/api/chat/history/legacy', methods=['GET'])
 def get_history():
     """Get chat message history for a user."""
     try:

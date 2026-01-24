@@ -1,5 +1,6 @@
+
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Bot } from 'lucide-react';
+import { Send, Bot, Trash2, AlertTriangle, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import type { ChatMessage } from '../services/api';
@@ -22,7 +23,16 @@ export const HealthCoach: React.FC = () => {
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+
+    // Initial message constant
+    const getWelcomeMessage = (): Message => ({
+        id: Date.now(),
+        text: `Hi${userName ? ' ' + userName : ''}! I'm Buddy, your personal health companion. How are you feeling today?`,
+        sender: 'bot'
+    });
 
     // Load messages from localStorage and backend on mount
     useEffect(() => {
@@ -57,22 +67,14 @@ export const HealthCoach: React.FC = () => {
                     localStorage.setItem(storageKey, JSON.stringify(backendMessages));
                 } else if (!stored) {
                     // First time user - show welcome message
-                    const welcomeMsg: Message = {
-                        id: Date.now(),
-                        text: `Hi${userName ? ' ' + userName : ''}! I'm Buddy, your personal health companion. How are you feeling today?`,
-                        sender: 'bot'
-                    };
+                    const welcomeMsg = getWelcomeMessage();
                     setMessages([welcomeMsg]);
                     localStorage.setItem(storageKey, JSON.stringify([welcomeMsg]));
                 }
             } catch (error) {
                 console.error('Failed to load chat history:', error);
                 // Fallback to welcome message
-                const welcomeMsg: Message = {
-                    id: Date.now(),
-                    text: `Hi${userName ? ' ' + userName : ''}! I'm Buddy, your personal health companion. How are you feeling today?`,
-                    sender: 'bot'
-                };
+                const welcomeMsg = getWelcomeMessage();
                 setMessages([welcomeMsg]);
             } finally {
                 setIsLoadingHistory(false);
@@ -148,20 +150,90 @@ export const HealthCoach: React.FC = () => {
         }
     };
 
+    const handleDeleteChat = async () => {
+        setIsDeleting(true);
+        try {
+            // 1. Clear Backend
+            await api.clearBuddyChatHistory(userId.toString());
+
+            // 2. Clear Local Storage
+            localStorage.removeItem(`chat_history_${userId}`);
+
+            // 3. Reset State
+            setMessages([getWelcomeMessage()]);
+            setShowDeleteConfirm(false);
+
+            // Optional toast or feedback could go here
+            console.log("Chat cleared successfully");
+        } catch (error) {
+            console.error("Failed to delete chat:", error);
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
     return (
-        <div className="h-[calc(100vh-140px)] flex flex-col bg-white dark:bg-slate-800 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden transition-colors">
-            <div className="bg-gradient-to-r from-primary-600 to-secondary-600 p-6 flex items-center gap-4">
-                <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center pt-1 backdrop-blur-sm">
-                    <Bot className="w-7 h-7 text-white" />
-                </div>
-                <div>
-                    <h1 className="text-xl font-bold text-white">Buddy</h1>
-                    <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${isLoading ? 'bg-yellow-400 animate-bounce' : 'bg-green-400 animate-pulse'}`} />
-                        <span className="text-primary-100 text-sm">{isLoading ? 'Thinking...' : 'Online'}</span>
+        <div className="h-[calc(100vh-140px)] flex flex-col bg-white dark:bg-slate-800 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden transition-colors relative">
+
+            {/* Header */}
+            <div className="bg-gradient-to-r from-primary-600 to-secondary-600 p-6 flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center pt-1 backdrop-blur-sm">
+                        <Bot className="w-7 h-7 text-white" />
+                    </div>
+                    <div>
+                        <h1 className="text-xl font-bold text-white">Buddy</h1>
+                        <div className="flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full ${isLoading ? 'bg-yellow-400 animate-bounce' : 'bg-green-400 animate-pulse'}`} />
+                            <span className="text-primary-100 text-sm">{isLoading ? 'Thinking...' : 'Online'}</span>
+                        </div>
                     </div>
                 </div>
+
+                {/* Delete Button */}
+                <button
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors"
+                    title="Clear Chat History"
+                >
+                    <Trash2 className="w-5 h-5" />
+                </button>
             </div>
+
+            {/* Confirmation Modal */}
+            {showDeleteConfirm && (
+                <div className="absolute inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-2xl max-w-sm w-full border border-slate-200 dark:border-slate-700">
+                        <div className="flex flex-col items-center text-center gap-4">
+                            <div className="w-12 h-12 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center">
+                                <AlertTriangle className="w-6 h-6" />
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Clear Chat History?</h3>
+                                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                                    Are you sure you want to delete all messages? This action cannot be undone.
+                                </p>
+                            </div>
+                            <div className="flex gap-3 w-full mt-2">
+                                <button
+                                    onClick={() => setShowDeleteConfirm(false)}
+                                    disabled={isDeleting}
+                                    className="flex-1 px-4 py-2 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleDeleteChat}
+                                    disabled={isDeleting}
+                                    className="flex-1 px-4 py-2 bg-red-600 text-white rounded-xl font-medium hover:bg-red-700 transition-colors flex items-center justify-center gap-2"
+                                >
+                                    {isDeleting ? 'Deleting...' : 'Delete'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50 dark:bg-slate-900 transition-colors">
                 {messages.map(msg => (

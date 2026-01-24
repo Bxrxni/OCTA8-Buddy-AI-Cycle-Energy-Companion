@@ -2,7 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppLayout } from './layouts/AppLayout';
 import { Dashboard } from './pages/Dashboard';
-import { AuthPage } from './pages/AuthPage';
+// import { AuthPage } from './pages/AuthPage';
+import { ProfileWizard } from './components/ProfileWizard';
 import { CycleTracker } from './features/CycleTracker';
 import { MoodMonitor } from './features/MoodMonitor';
 import { NutritionGuide } from './features/NutritionGuide';
@@ -23,8 +24,8 @@ const AppContent = () => {
                 {/* Public Routes */}
                 {!state.user && (
                     <>
-                        <Route path="/auth" element={<AuthPage onSuccess={() => window.location.reload()} />} />
-                        <Route path="*" element={<Navigate to="/auth" replace />} />
+                        <Route path="/onboarding" element={<div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-4"><ProfileWizard /></div>} />
+                        <Route path="*" element={<Navigate to="/onboarding" replace />} />
                     </>
                 )}
 

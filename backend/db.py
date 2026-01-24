@@ -1,5 +1,5 @@
 import os
-from datetime import date
+from datetime import date, datetime
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
@@ -24,9 +24,32 @@ def init_db():
     print("   Dashboard: https://app.supabase.com/project/_/sql")
 
 # --- USER FUNCTIONS ---
+import json
+
+LOCAL_USERS_FILE = 'users.json'
+
+def _load_local_users():
+    if not os.path.exists(LOCAL_USERS_FILE):
+        return []
+    try:
+        with open(LOCAL_USERS_FILE, 'r') as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"Error loading local users: {e}")
+        return []
+
+def _save_local_users(users):
+    try:
+        with open(LOCAL_USERS_FILE, 'w') as f:
+            json.dump(users, f, indent=2)
+        return True
+    except Exception as e:
+        print(f"Error saving local users: {e}")
+        return False
 
 def register_user(username, password_hash):
-    """Registers a new user."""
+    """Registers a new user (Supabase -> Local Fallback)."""
+    # 1. Try Supabase
     try:
         result = supabase.table('users').insert({
             'username': username,
@@ -34,11 +57,40 @@ def register_user(username, password_hash):
         }).execute()
         return True
     except Exception as e:
-        print(f"Error registering user: {e}")
+        print(f"Supabase registration error (using fallback): {e}")
+
+    # 2. Fallback to Local File
+    print("WARNING: Using local file fallback for Registration")
+    try:
+        users = _load_local_users()
+        
+        # Check if username exists
+        if any(u['username'] == username for u in users):
+            print("Username already exists in local file")
+            return False
+
+        # Generate new ID
+        new_id = 1
+        if users:
+            new_id = max([u.get('id', 0) for u in users]) + 1
+        
+        new_user = {
+            'id': new_id,
+            'username': username,
+            'password_hash': password_hash,
+            'created_at': date.today().isoformat()
+        }
+        
+        users.append(new_user)
+        return _save_local_users(users)
+        
+    except Exception as e:
+        print(f"Local registration error: {e}")
         return False
 
 def get_user_by_username(username):
-    """Fetches user for authentication."""
+    """Fetches user for authentication (Supabase -> Local Fallback)."""
+    # 1. Try Supabase
     try:
         result = supabase.table('users')\
             .select('*')\
@@ -47,9 +99,20 @@ def get_user_by_username(username):
         
         if result.data and len(result.data) > 0:
             return result.data[0]
+            
+    except Exception as e:
+        print(f"Supabase fetch error (using fallback): {e}")
+        
+    # 2. Fallback to Local File
+    print("WARNING: Using local file fallback for Login")
+    try:
+        users = _load_local_users()
+        for user in users:
+            if user['username'] == username:
+                return user
         return None
     except Exception as e:
-        print(f"Error fetching user: {e}")
+        print(f"Local fetch error: {e}")
         return None
 
 # --- LOGGING FUNCTIONS ---
@@ -225,13 +288,34 @@ def get_chat_history(user_id, limit=50):
 
 
 # --- BUDDY CHAT PERSISTENCE (SUPABASE AUTH) ---
+import json
+
+LOCAL_BUDDY_CHATS_FILE = 'buddy_chats.json'
+
+def _load_local_buddy_chats():
+    if not os.path.exists(LOCAL_BUDDY_CHATS_FILE):
+        return []
+    try:
+        with open(LOCAL_BUDDY_CHATS_FILE, 'r') as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"Error loading local buddy chats: {e}")
+        return []
+
+def _save_local_buddy_chats(chats):
+    try:
+        with open(LOCAL_BUDDY_CHATS_FILE, 'w') as f:
+            json.dump(chats, f, indent=2)
+        return True
+    except Exception as e:
+        print(f"Error saving local buddy chats: {e}")
+        return False
 
 def save_buddy_chat(user_id, role, message):
     """
-    Saves a chat message to the buddy_chats table.
-    user_id: UUID string (from Supabase Auth)
-    role: 'user' or 'assistant'
+    Saves a chat message to the buddy_chats table (Supabase -> Local Fallback).
     """
+    # 1. Try Supabase
     try:
         data = {
             'user_id': user_id,
@@ -245,14 +329,38 @@ def save_buddy_chat(user_id, role, message):
         
         return True
     except Exception as e:
-        print(f"Error saving buddy chat: {e}")
+        print(f"Supabase Error (using fallback): {e}")
+
+    # 2. Fallback to Local File
+    print("WARNING: Using local file fallback for Saving Chat")
+    try:
+        chats = _load_local_buddy_chats()
+        
+        # Add simple ID and timestamp
+        new_id = 1
+        if chats:
+            new_id = max([c.get('id', 0) for c in chats]) + 1
+            
+        new_chat = {
+            'id': new_id,
+            'user_id': user_id,
+            'role': role,
+            'message': message,
+            'created_at': datetime.now().isoformat()
+        }
+        
+        chats.append(new_chat)
+        return _save_local_buddy_chats(chats)
+        
+    except Exception as e:
+        print(f"Local Fallback Error for Saving Chat: {e}")
         return False
 
 def get_buddy_chat_history(user_id):
     """
-    Fetches chat history for a specific user (UUID).
-    Returns messages in chronological order (oldest first).
+    Fetches chat history for a specific user (Supabase -> Local Fallback).
     """
+    # 1. Try Supabase
     try:
         result = supabase.table('buddy_chats')\
             .select('*')\
@@ -262,13 +370,26 @@ def get_buddy_chat_history(user_id):
         
         return result.data if result.data else []
     except Exception as e:
-        print(f"Error fetching buddy chat history: {e}")
+        print(f"Supabase Error (using fallback): {e}")
+
+    # 2. Fallback to Local File
+    print("WARNING: Using local file fallback for Fetching History")
+    try:
+        chats = _load_local_buddy_chats()
+        # Filter by user_id and sort by date ascending
+        user_chats = [c for c in chats if str(c.get('user_id')) == str(user_id)]
+        user_chats.sort(key=lambda x: x['created_at'])
+        return user_chats
+        
+    except Exception as e:
+        print(f"Local Fallback Error for Fetching History: {e}")
         return []
 
 def clear_buddy_chat_history(user_id):
     """
-    Deletes all chat history for a specific user (UUID).
+    Deletes all chat history for a specific user (Supabase -> Local Fallback).
     """
+    # 1. Try Supabase
     try:
         result = supabase.table('buddy_chats')\
             .delete()\
@@ -277,7 +398,25 @@ def clear_buddy_chat_history(user_id):
         
         return True
     except Exception as e:
-        print(f"Error clearing buddy chat history: {e}")
+        print(f"Supabase Error (using fallback): {e}")
+
+    # 2. Fallback to Local File
+    print("WARNING: Using local file fallback for Clearing History")
+    try:
+        chats = _load_local_buddy_chats()
+        # Keep chats that DO NOT match the user_id
+        # Ensure we compare strings to handles UUIDs reliably
+        new_chats = [c for c in chats if str(c.get('user_id')) != str(user_id)]
+        
+        if len(new_chats) < len(chats):
+            _save_local_buddy_chats(new_chats)
+            return True
+        else:
+             # Nothing to delete, but operation is "successful" or at least valid
+            return True
+            
+    except Exception as e:
+        print(f"Local Fallback Error for Clearing History: {e}")
         return False
 
 

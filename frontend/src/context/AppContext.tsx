@@ -19,6 +19,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [state, setState] = useState<AppState>(storage.get());
+
     const [isDark, setIsDark] = useState<boolean>(() => {
         // Check localStorage first, then user preference, then default to light
         const saved = localStorage.getItem('theme');

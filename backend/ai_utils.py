@@ -53,10 +53,14 @@ def construct_system_prompt(user_id, current_mood="Unknown", current_stress="Unk
         f"{data_str}\n"
         f"{memory_str}\n\n"
         "RESPONSE GUIDELINES:\n"
+        "- Do NOT respond with long paragraphs. Use bullet points.\n"
+        "- Format your entire response as a list of clear, concise points.\n"
+        "- Do NOT use asterisks (**) or markdown bolding.\n"
+        "- Use dashes (-) for every point.\n"
+        "- Validate feelings first in a single short sentence, then move to points.\n"
         "- If phase is 'Menstrual', suggest rest and warmth.\n"
         "- If phase is 'Follicular', suggest creative activities.\n"
-        "- If stress is high, offer a quick grounding technique.\n"
-        "- Speak as a friend, not a robot."
+        "- If stress is high, offer a quick grounding technique."
     )
     
     return full_prompt

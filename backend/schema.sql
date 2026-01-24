@@ -56,6 +56,21 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS idx_chat_user_time ON chat_messages(user_id, created_at DESC);
 
 -- ═══════════════════════════════════════════════════════════════════════════
+-- BUDDY CHATS TABLE (New Isolation Logic)
+-- ═══════════════════════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS buddy_chats (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL, -- Supports legacy int or Supabase UUID cast
+    role VARCHAR(20) NOT NULL, -- 'user' or 'assistant'
+    message TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_buddy_chats_user ON buddy_chats(user_id);
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
 -- COMMUNITY WALL TABLE
 -- ═══════════════════════════════════════════════════════════════════════════
 
