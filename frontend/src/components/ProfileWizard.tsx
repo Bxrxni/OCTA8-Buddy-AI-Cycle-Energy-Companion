@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import type { UserProfile } from '../types';
 import { ArrowRight, Heart, Moon, Sparkles, Check, Calendar } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
+import { supabase } from '../lib/supabase';
 
 
 const GOALS_OPTIONS = [
@@ -151,7 +152,7 @@ export const ProfileWizard: React.FC = () => {
                                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">What should we call you?</label>
                                     <input
                                         type="text"
-                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 dark:bg-slate-700 dark:text-white outline-none transition-all"
+                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 dark:bg-s[...]"
                                         placeholder="Your name (e.g., Riya)"
                                         value={formData.name || ''}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
@@ -161,7 +162,7 @@ export const ProfileWizard: React.FC = () => {
                                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">How old are you?</label>
                                     <input
                                         type="number"
-                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 dark:bg-slate-700 dark:text-white outline-none transition-all"
+                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-primary-500 focus:ring-2 focus:ring-primary-200 dark:bg-s[...]"
                                         placeholder="Age"
                                         value={formData.age || ''}
                                         onChange={e => setFormData({ ...formData, age: Number(e.target.value) })}
@@ -187,7 +188,7 @@ export const ProfileWizard: React.FC = () => {
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">The number of days between periods (usually 28)</p>
                                     <input
                                         type="number"
-                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-secondary-500 focus:ring-2 focus:ring-secondary-200 dark:bg-slate-700 dark:text-white outline-none transition-all"
+                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-secondary-500 focus:ring-2 focus:ring-secondary-200 dark:[...]"
                                         placeholder="28"
                                         value={formData.cycleLength || ''}
                                         onChange={e => setFormData({ ...formData, cycleLength: Number(e.target.value) })}
@@ -198,7 +199,7 @@ export const ProfileWizard: React.FC = () => {
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">How many days does bleeding last? (usually 5)</p>
                                     <input
                                         type="number"
-                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-secondary-500 focus:ring-2 focus:ring-secondary-200 dark:bg-slate-700 dark:text-white outline-none transition-all"
+                                        className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-600 focus:border-secondary-500 focus:ring-2 focus:ring-secondary-200 dark:[...]"
                                         placeholder="5"
                                         value={formData.periodLength || ''}
                                         onChange={e => setFormData({ ...formData, periodLength: Number(e.target.value) })}
@@ -261,7 +262,7 @@ export const ProfileWizard: React.FC = () => {
                         <button
                             onClick={handleNext}
                             disabled={step === 1 ? (!formData.name || !formData.age) : (!formData.cycleLength || !formData.periodLength) || loading}
-                            className="flex items-center gap-2 bg-primary-600 text-white px-8 py-3 rounded-full font-medium hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-primary-500/20"
+                            className="flex items-center gap-2 bg-primary-600 text-white px-8 py-3 rounded-full font-medium hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600 disa[...]"
                         >
                             {loading ? 'Checking...' : 'Next'} <ArrowRight className="w-4 h-4" />
                         </button>
@@ -269,7 +270,7 @@ export const ProfileWizard: React.FC = () => {
                         <button
                             onClick={handleSubmit}
                             disabled={loading}
-                            className="flex items-center gap-2 bg-gradient-to-r from-primary-600 to-secondary-600 text-white px-8 py-3 rounded-full font-medium hover:opacity-90 transition-all shadow-lg hover:shadow-primary-500/30 disabled:opacity-50"
+                            className="flex items-center gap-2 bg-gradient-to-r from-primary-600 to-secondary-600 text-white px-8 py-3 rounded-full font-medium hover:opacity-90 transition-all sha[...]"
                         >
                             {loading ? 'Saving...' : 'Get Started'} <Check className="w-4 h-4" />
                         </button>
