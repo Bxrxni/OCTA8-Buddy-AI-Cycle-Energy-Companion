@@ -2,7 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { AppLayout } from './layouts/AppLayout';
 import { Dashboard } from './pages/Dashboard';
-import { ProfileWizard } from './components/ProfileWizard';
+import { AuthPage } from './pages/AuthPage';
 import { CycleTracker } from './features/CycleTracker';
 import { MoodMonitor } from './features/MoodMonitor';
 import { NutritionGuide } from './features/NutritionGuide';
@@ -17,29 +17,34 @@ import { Profile } from './pages/Profile';
 const AppContent = () => {
     const { state } = useApp();
 
-    // Go straight to app - no authentication required
-    // Show profile wizard if no user profile yet
-    if (!state.user) {
-        return <ProfileWizard />;
-    }
-
     return (
         <BrowserRouter>
             <Routes>
-                <Route element={<AppLayout />}>
-                    <Route path="/" element={<Dashboard />} />
-                    <Route path="/cycle" element={<CycleTracker />} />
-                    <Route path="/mood" element={<MoodMonitor />} />
-                    <Route path="/nutrition" element={<NutritionGuide />} />
-                    <Route path="/coach" element={<HealthCoach />} />
-                    <Route path="/first-period" element={<FirstPeriod />} />
-                    <Route path="/first-period-support" element={<FirstPeriodSupport />} />
-                    <Route path="/education" element={<EducationHub />} />
-                    <Route path="/community" element={<CommunityWall />} />
-                    <Route path="/support" element={<CrisisSupport />} />
-                    <Route path="/profile" element={<Profile />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                </Route>
+                {/* Public Routes */}
+                {!state.user && (
+                    <>
+                        <Route path="/auth" element={<AuthPage onSuccess={() => window.location.reload()} />} />
+                        <Route path="*" element={<Navigate to="/auth" replace />} />
+                    </>
+                )}
+
+                {/* Protected Routes */}
+                {state.user && (
+                    <Route element={<AppLayout />}>
+                        <Route path="/" element={<Dashboard />} />
+                        <Route path="/cycle" element={<CycleTracker />} />
+                        <Route path="/mood" element={<MoodMonitor />} />
+                        <Route path="/nutrition" element={<NutritionGuide />} />
+                        <Route path="/coach" element={<HealthCoach />} />
+                        <Route path="/first-period" element={<FirstPeriod />} />
+                        <Route path="/first-period-support" element={<FirstPeriodSupport />} />
+                        <Route path="/education" element={<EducationHub />} />
+                        <Route path="/community" element={<CommunityWall />} />
+                        <Route path="/support" element={<CrisisSupport />} />
+                        <Route path="/profile" element={<Profile />} />
+                        <Route path="*" element={<Navigate to="/" replace />} />
+                    </Route>
+                )}
             </Routes>
         </BrowserRouter>
     );
